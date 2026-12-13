@@ -1,9 +1,10 @@
 # Rust build output
 /target/
 
-# Staged release binary and the scratch directory used by the end-to-end test
-/dist/
+# Compiled executables and the scratch directories used by the end-to-end tests
+*.exe
 /.e2e/
+/.e2e-theme/
 
 # Files the application generates next to the executable at runtime
 /config.toml

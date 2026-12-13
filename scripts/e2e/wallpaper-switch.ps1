@@ -13,7 +13,8 @@
     whatever window currently has focus.
 
 .PARAMETER Executable
-    The executable to test. Defaults to dist/daynight.exe next to the repository.
+    The executable to test. Defaults to target/release/daynight.exe next to the
+    repository, so a fresh `cargo build --release` is what gets exercised.
 
 .PARAMETER Latitude
 .PARAMETER Longitude
@@ -120,8 +121,16 @@ function Get-SunTimes {
         $hours = [int][Math]::Floor($UtcHours)
         $minutes = [int](($UtcHours - $hours) * 60.0)
         if ($minutes -eq 60) { $minutes = 0; $hours = ($hours + 1) % 24 }
-        $utc = [datetime]::new($Date.Year, $Date.Month, $Date.Day, $hours, $minutes, 0, [System.DateTimeKind]::Utc)
-        return [System.TimeZoneInfo]::ConvertTimeFromUtc($utc, [System.TimeZoneInfo]::Local)
+        # The equation yields a time of day, not an instant: at 119 degrees east
+        # the local sunrise of a date is 22:55 UTC on the day before. Trying the
+        # neighbouring UTC dates and keeping the one that converts back to the
+        # requested local date removes the ambiguity without assuming an offset.
+        foreach ($offset in -1, 0, 1) {
+            $utc = [datetime]::new($Date.Year, $Date.Month, $Date.Day, $hours, $minutes, 0, [System.DateTimeKind]::Utc).AddDays($offset)
+            $local = [System.TimeZoneInfo]::ConvertTimeFromUtc($utc, [System.TimeZoneInfo]::Local)
+            if ($local.Date -eq $Date.Date) { return $local }
+        }
+        return $null
     }
 
     $rise = Measure-Time $true
@@ -180,7 +189,7 @@ function Remove-ScratchHistory {
 }
 
 $repository = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not $Executable) { $Executable = Join-Path $repository 'dist\daynight.exe' }
+if (-not $Executable) { $Executable = Join-Path $repository 'target\release\daynight.exe' }
 if (-not (Test-Path $Executable)) { throw "executable not found: $Executable" }
 $Executable = (Resolve-Path $Executable).Path
 
