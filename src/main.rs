@@ -18,6 +18,7 @@ mod runtime;
 mod schedule;
 mod solar;
 mod state;
+mod theme;
 mod tray_icon;
 mod wallpaper;
 mod wide;

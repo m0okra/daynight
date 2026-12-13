@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::schedule::Location;
+use crate::theme::Targets;
 
 /// The file name of the configuration, stored next to the executable.
 pub const FILE_NAME: &str = "config.toml";
@@ -23,6 +24,7 @@ pub struct Config {
     pub location: LocationConfig,
     pub wallpaper: WallpaperConfig,
     pub state: StateConfig,
+    pub theme: ThemeConfig,
 }
 
 /// The geographic position used to compute sunrise and sunset.
@@ -51,6 +53,28 @@ pub struct WallpaperConfig {
 pub struct StateConfig {
     /// Whether the wallpaper follows the Sun automatically.
     pub auto_switch: bool,
+}
+
+/// The theme surfaces maintained by the tray menu.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeConfig {
+    /// Whether `SystemUsesLightTheme` follows the phase.
+    pub system: bool,
+    /// Whether `AppsUseLightTheme` follows the phase.
+    pub apps: bool,
+    /// Whether switching to light also clears `ColorPrevalence`.
+    pub clear_color_prevalence: bool,
+}
+
+impl ThemeConfig {
+    /// Returns the surfaces this configuration owns.
+    pub fn targets(&self) -> Targets {
+        Targets {
+            system: self.system,
+            apps: self.apps,
+        }
+    }
 }
 
 impl Default for LocationConfig {
@@ -110,6 +134,22 @@ impl Config {
         text.push_str(&header("state", "Maintained by the tray menu."));
         text.push_str("# Set to false to stop following the Sun.\n");
         text.push_str(&format!("auto_switch = {}\n", self.state.auto_switch));
+
+        text.push_str(&header(
+            "theme",
+            "Dark and light theme targets maintained by the tray menu.",
+        ));
+        text.push_str("# Set to true to follow the Sun: light at sunrise, dark at sunset.\n");
+        text.push_str("# The taskbar, Start menu, notification centre and window frames.\n");
+        text.push_str(&format!("system = {}\n", self.theme.system));
+        text.push_str("# Settings, File Explorer and other modern applications.\n");
+        text.push_str(&format!("apps = {}\n", self.theme.apps));
+        text.push_str("# Optional: also clear ColorPrevalence when switching to light.\n");
+        text.push_str("# This overwrites a Windows setting and is never restored.\n");
+        text.push_str(&format!(
+            "clear_color_prevalence = {}\n",
+            self.theme.clear_color_prevalence
+        ));
         text
     }
 
@@ -185,6 +225,41 @@ mod tests {
             PathBuf::from(r"C:\Users\m0okra\Pictures\桌面\偶玛记忆大厅.png")
         );
         assert!(config.state.auto_switch);
+        assert_eq!(config.theme, super::ThemeConfig::default());
+    }
+
+    #[test]
+    fn round_trips_a_configuration_with_the_theme_enabled() {
+        let mut config = Config::default();
+        config.theme.system = true;
+        config.theme.apps = true;
+        config.theme.clear_color_prevalence = true;
+        let parsed = Config::from_toml(&config.to_toml()).expect("generated TOML must parse");
+        assert_eq!(parsed, config);
+    }
+
+    #[test]
+    fn parses_a_configuration_without_a_theme_section() {
+        let parsed = Config::from_toml(
+            "[location]\nlatitude = 1.0\nlongitude = 2.0\n\n[state]\nauto_switch = false\n",
+        )
+        .expect("must parse");
+        assert_eq!(parsed.theme, super::ThemeConfig::default());
+        assert!(!parsed.theme.targets().any());
+    }
+
+    #[test]
+    fn rejects_unknown_theme_keys_so_typos_do_not_pass_silently() {
+        assert!(Config::from_toml("[theme]\nsystm = true\n").is_err());
+    }
+
+    #[test]
+    fn emits_the_theme_section() {
+        let text = Config::default().to_toml();
+        assert!(text.contains("[theme]"), "{text}");
+        assert!(text.contains("system = false"), "{text}");
+        assert!(text.contains("apps = false"), "{text}");
+        assert!(text.contains("clear_color_prevalence = false"), "{text}");
     }
 
     #[test]

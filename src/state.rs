@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use crate::clock::{SystemTimeZone, TimeZoneRules};
 use crate::config::Config;
 use crate::schedule::Phase;
+use crate::theme::Theme;
 
 /// What the tray icon and its tooltip currently describe.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -19,6 +20,10 @@ pub struct Presentation {
     pub auto_switch: bool,
     /// Whether the configured coordinates can be used.
     pub location_usable: bool,
+    /// Whether the system theme follows the phase.
+    pub theme_system: bool,
+    /// Whether the application theme follows the phase.
+    pub theme_apps: bool,
 }
 
 impl Presentation {
@@ -59,6 +64,9 @@ pub struct AppState {
     pub config_mtime: Option<std::time::SystemTime>,
     /// The phase this application last applied to the desktop.
     pub applied: Option<Phase>,
+    /// The theme this application last wrote, kept apart from `applied` so a
+    /// failed theme write is retried without rewriting the wallpaper.
+    pub theme_applied: Option<Theme>,
     /// The next scheduled change as a POSIX timestamp.
     pub next_change: Option<i64>,
 }
@@ -74,6 +82,7 @@ impl AppState {
             config_path,
             config_mtime,
             applied: None,
+            theme_applied: None,
             next_change: None,
         }
     }
@@ -117,6 +126,8 @@ impl AppState {
             }),
             auto_switch: self.config.state.auto_switch,
             location_usable: self.config.location().is_some(),
+            theme_system: self.config.theme.system,
+            theme_apps: self.config.theme.apps,
         }
     }
 }
@@ -208,5 +219,14 @@ mod tests {
         assert!(presentation.auto_switch);
         assert_eq!(presentation.applied, None);
         assert_eq!(presentation.next_change, None);
+    }
+
+    #[test]
+    fn presentation_exposes_the_theme_targets() {
+        let mut app = state(true, true);
+        app.config.theme.system = true;
+        let presentation = app.presentation();
+        assert!(presentation.theme_system);
+        assert!(!presentation.theme_apps);
     }
 }

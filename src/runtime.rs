@@ -12,8 +12,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA,
     GetMessageW, GetWindowLongPtrW, KillTimer, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
     PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetTimer,
-    SetWindowLongPtrW, TranslateMessage, WM_APP, WM_DESTROY, WM_DISPLAYCHANGE, WM_NCCREATE,
-    WM_POWERBROADCAST, WM_TIMECHANGE, WM_TIMER, WNDCLASSW,
+    SetWindowLongPtrW, TranslateMessage, WM_APP, WM_DESTROY, WM_DISPLAYCHANGE,
+    WM_DWMCOLORIZATIONCOLORCHANGED, WM_NCCREATE, WM_POWERBROADCAST, WM_SETTINGCHANGE,
+    WM_THEMECHANGED, WM_TIMECHANGE, WM_TIMER, WNDCLASSW,
 };
 
 use crate::autostart;
@@ -24,6 +25,7 @@ use crate::lifecycle::SingleInstance;
 use crate::location::{self, LocationError};
 use crate::schedule::{self, Phase};
 use crate::state::{AppState, Presentation};
+use crate::theme::{self, Target, Theme};
 use crate::tray_icon::{self, MenuCommand, TrayIcon};
 use crate::wallpaper;
 use crate::wide;
@@ -159,8 +161,12 @@ fn load_config(path: &std::path::Path) -> (Config, Option<String>) {
     match Config::load(path) {
         Ok(config) => {
             diagnostics::log(&format!(
-                "config loaded lat={} lon={} auto={}",
-                config.location.latitude, config.location.longitude, config.state.auto_switch
+                "config loaded lat={} lon={} auto={} theme={}/{}",
+                config.location.latitude,
+                config.location.longitude,
+                config.state.auto_switch,
+                config.theme.system,
+                config.theme.apps
             ));
             (config, None)
         }
@@ -237,6 +243,18 @@ unsafe extern "system" fn window_proc(
         // SAFETY: the pointer came from this thread's Box<Host>.
         unsafe { SetWindowLongPtrW(window, GWLP_USERDATA, create.lpCreateParams as isize) };
         return 1;
+    }
+
+    // The wallpaper and theme changes this procedure triggers are broadcast to
+    // every top-level window, this one included, synchronously and while the
+    // caller still holds `&mut Host`. Answering here keeps the host from being
+    // aliased, so these messages must never reach the host.
+    if matches!(
+        message,
+        WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED
+    ) {
+        // SAFETY: unhandled messages are forwarded with their parameters.
+        return unsafe { DefWindowProcW(window, message, wparam, lparam) };
     }
 
     // SAFETY: the value was stored by WM_NCCREATE above and lives as long as
@@ -400,6 +418,13 @@ fn reconcile(host: &mut Host, force: bool) {
             diagnostics::log(&message);
         }
     }
+
+    // The theme is independent of the wallpaper: a missing image must not
+    // block it, and a failed write must not block the wallpaper.
+    let theme = Theme::for_phase(phase);
+    if force || host.app.theme_applied != Some(theme) {
+        apply_theme(host, theme);
+    }
 }
 
 fn apply_phase(host: &mut Host, phase: Phase) -> Result<(), String> {
@@ -411,6 +436,65 @@ fn apply_phase(host: &mut Host, phase: Phase) -> Result<(), String> {
     host.app.applied = Some(phase);
     diagnostics::log(&format!("applied {phase:?} wallpaper {}", path.display()));
     Ok(())
+}
+
+/// Applies the theme that belongs to a phase, logging any failure.
+fn apply_theme(host: &mut Host, theme: Theme) {
+    let targets = host.app.config.theme.targets();
+    if !targets.any() {
+        return;
+    }
+    match theme::apply(theme, targets, host.app.config.theme.clear_color_prevalence) {
+        Ok(()) => host.app.theme_applied = Some(theme),
+        Err(error) => diagnostics::log(&format!("cannot apply the {theme:?} theme: {error}")),
+    }
+}
+
+/// Applies a theme chosen from the menu and stops automatic switching.
+fn apply_theme_manually(host: &mut Host, theme: Theme) {
+    let targets = host.app.config.theme.targets();
+    if !targets.any() {
+        diagnostics::log("manual theme apply ignored: no theme target is enabled");
+        return;
+    }
+    match theme::apply(theme, targets, host.app.config.theme.clear_color_prevalence) {
+        Ok(()) => {
+            host.app.theme_applied = Some(theme);
+            if host.app.config.state.auto_switch {
+                host.app.config.state.auto_switch = false;
+                save_config(host);
+                diagnostics::log("automatic switching disabled by a manual choice");
+            }
+            host.app.next_change = None;
+            refresh_tray(host);
+        }
+        Err(error) => {
+            let message = format!("cannot apply the {theme:?} theme: {error}");
+            diagnostics::log(&message);
+            tray_icon::show_error(&message);
+        }
+    }
+}
+
+/// Turns one theme surface on or off and reconciles the theme without forcing
+/// the wallpaper, which the user did not ask to change.
+fn toggle_theme_target(host: &mut Host, target: Target) {
+    let enabled = match target {
+        Target::System => {
+            host.app.config.theme.system = !host.app.config.theme.system;
+            host.app.config.theme.system
+        }
+        Target::Apps => {
+            host.app.config.theme.apps = !host.app.config.theme.apps;
+            host.app.config.theme.apps
+        }
+    };
+    save_config(host);
+    diagnostics::log(&format!("{target:?} theme target set to {enabled}"));
+    host.app.theme_applied = None;
+    reconcile(host, false);
+    refresh_tray(host);
+    reschedule(host);
 }
 
 fn refresh_tray(host: &mut Host) {
@@ -464,6 +548,10 @@ fn handle_menu(host: &mut Host) {
         }
         Ok(Some(MenuCommand::ApplyDay)) => apply_manually(host, Phase::Day),
         Ok(Some(MenuCommand::ApplyNight)) => apply_manually(host, Phase::Night),
+        Ok(Some(MenuCommand::ToggleThemeSystem)) => toggle_theme_target(host, Target::System),
+        Ok(Some(MenuCommand::ToggleThemeApps)) => toggle_theme_target(host, Target::Apps),
+        Ok(Some(MenuCommand::ApplyLightTheme)) => apply_theme_manually(host, Theme::Light),
+        Ok(Some(MenuCommand::ApplyDarkTheme)) => apply_theme_manually(host, Theme::Dark),
         Ok(Some(MenuCommand::ToggleAutostart)) => {
             if let Err(error) = autostart::set_enabled(!autostart_enabled) {
                 tray_icon::show_error(&format!("无法修改开机启动设置：{error}"));

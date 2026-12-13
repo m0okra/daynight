@@ -33,6 +33,10 @@ const MENU_APPLY_NIGHT: usize = 1003;
 const MENU_AUTOSTART: usize = 1004;
 const MENU_REFRESH_LOCATION: usize = 1005;
 const MENU_EXIT: usize = 1006;
+const MENU_TOGGLE_THEME_SYSTEM: usize = 1007;
+const MENU_TOGGLE_THEME_APPS: usize = 1008;
+const MENU_APPLY_LIGHT: usize = 1009;
+const MENU_APPLY_DARK: usize = 1010;
 
 /// A command chosen from the tray menu.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -43,6 +47,14 @@ pub enum MenuCommand {
     ApplyDay,
     /// Apply the night-time wallpaper and stop switching automatically.
     ApplyNight,
+    /// Let the system theme follow the phase, or stop following it.
+    ToggleThemeSystem,
+    /// Let the application theme follow the phase, or stop following it.
+    ToggleThemeApps,
+    /// Apply the light theme now and stop switching automatically.
+    ApplyLightTheme,
+    /// Apply the dark theme now and stop switching automatically.
+    ApplyDarkTheme,
     /// Register or unregister the executable for autostart.
     ToggleAutostart,
     /// Ask Windows for the current position.
@@ -150,6 +162,25 @@ impl TrayIcon {
         menu.append(MF_STRING, MENU_APPLY_NIGHT, "设为夜间壁纸")?;
         menu.separator()?;
         menu.append(
+            MF_STRING | if presentation.theme_system { MF_CHECKED } else { MF_UNCHECKED },
+            MENU_TOGGLE_THEME_SYSTEM,
+            "切换系统主题",
+        )?;
+        menu.append(
+            MF_STRING | if presentation.theme_apps { MF_CHECKED } else { MF_UNCHECKED },
+            MENU_TOGGLE_THEME_APPS,
+            "切换应用主题",
+        )?;
+        // Applying a theme needs at least one surface to write to.
+        let theme_flags = if presentation.theme_system || presentation.theme_apps {
+            MF_STRING
+        } else {
+            MF_GRAYED
+        };
+        menu.append(theme_flags, MENU_APPLY_LIGHT, "立即应用浅色主题")?;
+        menu.append(theme_flags, MENU_APPLY_DARK, "立即应用深色主题")?;
+        menu.separator()?;
+        menu.append(
             MF_STRING | if autostart { MF_CHECKED } else { MF_UNCHECKED },
             MENU_AUTOSTART,
             "随 Windows 启动",
@@ -192,6 +223,10 @@ impl TrayIcon {
             MENU_TOGGLE_AUTO => Some(MenuCommand::ToggleAutoSwitch),
             MENU_APPLY_DAY => Some(MenuCommand::ApplyDay),
             MENU_APPLY_NIGHT => Some(MenuCommand::ApplyNight),
+            MENU_TOGGLE_THEME_SYSTEM => Some(MenuCommand::ToggleThemeSystem),
+            MENU_TOGGLE_THEME_APPS => Some(MenuCommand::ToggleThemeApps),
+            MENU_APPLY_LIGHT => Some(MenuCommand::ApplyLightTheme),
+            MENU_APPLY_DARK => Some(MenuCommand::ApplyDarkTheme),
             MENU_AUTOSTART => Some(MenuCommand::ToggleAutostart),
             MENU_REFRESH_LOCATION => Some(MenuCommand::RefreshLocation),
             MENU_EXIT => Some(MenuCommand::Exit),
@@ -326,6 +361,8 @@ mod tests {
             next_change: Some("06:55".to_owned()),
             auto_switch: true,
             location_usable: true,
+            theme_system: false,
+            theme_apps: false,
         };
         assert_eq!(
             presentation.tooltip(),
