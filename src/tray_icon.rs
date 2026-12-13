@@ -142,11 +142,21 @@ impl TrayIcon {
             if unsafe { Shell_NotifyIconW(NIM_ADD, &data) } == 0 {
                 return Err(io::Error::last_os_error());
             }
+        }
+
+        // An icon left behind by a copy that did not shut down cleanly can be
+        // updated without being re-added, and would then keep the default
+        // version 3, whose callbacks `callback_event` cannot decode. So the
+        // version is set on the first refresh of this process too, not only
+        // after an add.
+        if !updated || !self.registered {
             data.Anonymous.uVersion = NOTIFYICON_VERSION_4;
-            // SAFETY: the icon was just added and `data` identifies it.
+            // SAFETY: `data` identifies the icon registered by this process.
             if unsafe { Shell_NotifyIconW(NIM_SETVERSION, &data) } == 0 {
-                // SAFETY: best-effort cleanup of the icon identified by `data`.
-                unsafe { Shell_NotifyIconW(NIM_DELETE, &data) };
+                if !updated {
+                    // SAFETY: best-effort cleanup of the icon this call added.
+                    unsafe { Shell_NotifyIconW(NIM_DELETE, &data) };
+                }
                 return Err(io::Error::last_os_error());
             }
         }
