@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="daynight">
+  <g stroke="#FFC43D" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M64 20v-12"/>
+    <path d="M32.9 32.9l-8.5-8.5"/>
+    <path d="M20 64H8"/>
+    <path d="M32.9 95.1l-8.5 8.5"/>
+    <path d="M64 108v12"/>
+  </g>
+  <circle cx="64" cy="64" r="34" fill="#FFC43D"/>
+  <path d="M64 30a34 34 0 0 1 0 68z" fill="#C6D3F0"/>
+</svg>

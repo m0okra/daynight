@@ -1,7 +1,32 @@
-# daynight
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+  <img alt="daynight" src="docs/logo-light.svg" width="120">
+</picture>
+
+<h1>daynight</h1>
 
 日出时把桌面壁纸换成一张，日落时换成另一张。常驻托盘，无窗口，无控制台。
-可选：让系统主题与应用主题也跟着日出日落在浅色与深色之间切换，两者可以分别开启。
+
+<img alt="platform" src="https://img.shields.io/badge/Windows-0078D4?style=flat-square">
+<img alt="rust" src="https://img.shields.io/badge/Rust%201.85%2B-24292f?style=flat-square&logo=rust&logoColor=white">
+<img alt="tests" src="https://img.shields.io/badge/79%20tests-24292f?style=flat-square">
+<img alt="license" src="https://img.shields.io/badge/MIT-24292f?style=flat-square">
+
+</div>
+
+<div align="center">
+  <img alt="日间浅色主题与夜间深色主题" src="docs/hero.svg" width="100%">
+</div>
+
+## 这是什么
+
+一个单文件的 Windows 托盘程序。它按你所在经纬度算出当天的日出日落，到点把桌面壁纸在「日间」「夜间」两张图之间切换；可选地让系统主题与应用主题也跟着在浅色与深色之间切换，两者可以分别开启。
+
+<div align="center">
+  <img alt="托盘图标与悬停气泡" src="docs/tray.svg" width="560">
+</div>
 
 ```
 托盘图标 = 当前相位（太阳 / 月亮）
@@ -10,20 +35,31 @@
     下次切换 06:55
 ```
 
+| 特性 | 说明 |
+| --- | --- |
+| **跟随太阳** | 按经纬度算日出日落，天顶角 90.833°，与 PowerToys Light Switch 逐分钟一致 |
+| **不抢壁纸** | 无状态对账：只有相位翻转、启动、开启自动切换、刷新经纬度这四类事件才写壁纸 |
+| **主题可选** | 系统 / 应用两路主题各自独立开关，默认全关，老配置照常工作 |
+| **单文件** | 静态链接 CRT，不依赖 VC++ 运行时；配置和日志都在 exe 旁边 |
+| **不联网** | 定位走 Windows 自身的 WinRT 接口，不请求任何在线服务，不读 IP 库 |
+| **单实例** | 第二个实例自行退出，不打断已经在跑的那个 |
+
 ## 构建与运行
 
 ```powershell
 cargo build --release
-# 产物在 target/release/daynight.exe，可任意放置
-dist\daynight.exe
+target\release\daynight.exe
 ```
 
 要求 Rust 1.85+ 与 Windows SDK（`build.rs` 用其中的 `rc.exe` 编译图标和版本资源）。
-产物静态链接 CRT，单文件分发，不依赖 VC++ 运行时。
+产物静态链接 CRT，单文件分发，可以任意放置。
 
 配置和日志都放在 **exe 所在目录**，首次运行自动生成 `config.toml`。
 注意不是进程的工作目录：通过 `Run` 键自启时，子进程继承 `explorer.exe` 的工作目录
 （实测为 `C:\WINDOWS\system32`），所以用 exe 自身目录才是「配置跟着程序走」。
+
+新装的托盘图标默认会落在「显示隐藏的图标」里，要常驻显示请在
+**设置 → 个性化 → 任务栏 → 其他系统托盘图标** 里打开。
 
 ## 配置
 
@@ -58,6 +94,8 @@ clear_color_prevalence = false
 - **没有热重载**：手改配置后需要重启程序。托盘菜单写入配置时是整体重写，
   如果程序运行期间手改过文件又点了菜单，以内存里的状态为准（日志会记一条警告）。
 
+运行日志写在同目录的 `runtime.log`，超过 256 KiB 轮转为 `runtime.previous.log`。
+
 ## 托盘菜单
 
 ```
@@ -86,10 +124,10 @@ clear_color_prevalence = false
 | 随 Windows 启动 | 写 / 删 `HKCU\...\CurrentVersion\Run` 的 `DayNightWallpaper`；启动时绝不自动注册 |
 | 刷新经纬度配置 | 用系统定位覆盖经纬度并写回配置文件；自动切换开启时立即重新对账 |
 
-新装的托盘图标默认会落在「显示隐藏的图标」里，要常驻显示请在
-**设置 → 个性化 → 任务栏 → 其他系统托盘图标** 里打开。
+<details>
+<summary><b>工作原理</b>（壁纸、调度、主题、日出日落、定位）</summary>
 
-## 机制
+<br>
 
 **壁纸**：`SystemParametersInfoW(SPI_SETDESKWALLPAPER, …, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE)`，
 注册表由系统自己写，程序不碰 `HKCU\Control Panel\Desktop`。填充方式保持系统当前设置。
@@ -130,6 +168,8 @@ clear_color_prevalence = false
 校验 `is_finite`，最后**四舍五入到整度**。不走 IP 定位数据库，也不请求任何在线服务。
 定位在独立线程的 MTA 里进行，不阻塞消息循环。
 
+</details>
+
 ## 测试
 
 ```powershell
@@ -161,3 +201,9 @@ pwsh -File scripts/e2e/theme-switch.ps1       # 端到端（会短暂改动真�
 - 不跟随 Windows 夜间模式（PowerToys 的 `FollowNightLight`）。
 - 不恢复 `ColorPrevalence`：打开 `clear_color_prevalence` 后被清掉的强调色设置不会自动还原。
 - 主题只跟随日出日落，没有独立的固定时间表。
+
+## 许可
+
+[MIT](LICENSE) © Mystery Okra
+
+日出日落算法移植自 [PowerToys](https://github.com/microsoft/PowerToys) Light Switch 的 `SunCalc.cs`（MIT）。

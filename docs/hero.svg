@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" width="1200" height="380"
+     font-family="'Segoe UI','Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <defs>
+    <linearGradient id="day" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3F97EE"/>
+      <stop offset="1" stop-color="#C4E6FF"/>
+    </linearGradient>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#080C1F"/>
+      <stop offset="1" stop-color="#2C3363"/>
+    </linearGradient>
+    <clipPath id="dayHalf">
+      <polygon points="0,0 730,0 470,380 0,380"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1200" height="380" fill="url(#night)"/>
+  <rect width="1200" height="380" fill="url(#day)" clip-path="url(#dayHalf)"/>
+
+  <!-- stars -->
+  <g fill="#E8EEFF">
+    <circle cx="780" cy="48" r="2.2" opacity="0.9"/>
+    <circle cx="850" cy="96" r="1.6" opacity="0.6"/>
+    <circle cx="912" cy="40" r="1.8" opacity="0.75"/>
+    <circle cx="1040" cy="70" r="2.4" opacity="0.85"/>
+    <circle cx="1110" cy="128" r="1.5" opacity="0.55"/>
+    <circle cx="1150" cy="46" r="1.9" opacity="0.7"/>
+    <circle cx="990" cy="196" r="1.4" opacity="0.5"/>
+    <circle cx="820" cy="176" r="1.7" opacity="0.6"/>
+    <circle cx="1146" cy="214" r="1.5" opacity="0.5"/>
+  </g>
+
+  <!-- sun: rays reach from radius 82 to 102 around the disc (r=62) -->
+  <g stroke="#FFD166" stroke-width="9" stroke-linecap="round">
+    <path d="M250 62V42"/>
+    <path d="M192 86l-14-14"/>
+    <path d="M168 144h-20"/>
+    <path d="M192 202l-14 14"/>
+    <path d="M250 226v20"/>
+    <path d="M308 202l14 14"/>
+    <path d="M332 144h20"/>
+    <path d="M308 86l14-14"/>
+  </g>
+  <circle cx="250" cy="144" r="62" fill="#FFC43D"/>
+  <circle cx="250" cy="144" r="46" fill="#FFDD8A"/>
+
+  <!-- moon: the second disc is punched out with a mask, so the sky shows
+       through instead of a solid colour that only approximates the gradient -->
+  <mask id="moonCut">
+    <rect x="880" y="70" width="140" height="150" fill="#fff"/>
+    <circle cx="984" cy="122" r="58" fill="#000"/>
+  </mask>
+  <circle cx="950" cy="144" r="64" fill="#C6D3F0" mask="url(#moonCut)"/>
+
+  <!-- captions -->
+  <g text-anchor="middle">
+    <text x="250" y="300" font-size="34" font-weight="600" fill="#0B2A4A">日间 · 浅色主题</text>
+    <text x="250" y="334" font-size="22" fill="#0B2A4A" opacity="0.8">06:55 日出</text>
+    <text x="950" y="300" font-size="34" font-weight="600" fill="#E8EEFF">夜间 · 深色主题</text>
+    <text x="950" y="334" font-size="22" fill="#E8EEFF" opacity="0.75">17:00 日落</text>
+  </g>
+
+  <!-- taskbar strip -->
+  <rect y="356" width="1200" height="24" fill="#0B0E17" opacity="0.55"/>
+  <g transform="translate(1150 368)">
+    <circle r="8" fill="#C6D3F0"/>
+    <circle cx="5" cy="-3" r="7.2" fill="#14182C"/>
+  </g>
+</svg>
