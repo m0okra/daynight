@@ -39,18 +39,15 @@ pub struct Location {
 }
 
 impl Location {
-    /// Returns the location when the coordinates are finite, inside the valid
-    /// range, and not the `(0, 0)` placeholder that means "not configured".
-    pub fn new(latitude: f64, longitude: f64) -> Option<Self> {
-        let usable = latitude.is_finite()
-            && longitude.is_finite()
-            && (-90.0..=90.0).contains(&latitude)
-            && (-180.0..=180.0).contains(&longitude)
-            && !(latitude == 0.0 && longitude == 0.0);
-        usable.then_some(Self {
+    /// Returns the location for a pair of coordinates.
+    ///
+    /// Nothing is validated: whatever the configuration holds is what the
+    /// schedule uses, and `(0, 0)` is a real place rather than a placeholder.
+    pub const fn new(latitude: f64, longitude: f64) -> Self {
+        Self {
             latitude,
             longitude,
-        })
+        }
     }
 }
 
@@ -172,14 +169,15 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_placeholder_and_out_of_range_coordinates() {
-        assert!(Location::new(32.0, 119.0).is_some());
-        assert!(Location::new(-90.0, 180.0).is_some());
-        assert!(Location::new(0.0, 0.0).is_none());
-        assert!(Location::new(90.1, 0.0).is_none());
-        assert!(Location::new(0.0, -180.1).is_none());
-        assert!(Location::new(f64::NAN, 119.0).is_none());
-        assert!(Location::new(32.0, f64::INFINITY).is_none());
+    fn keeps_every_coordinate_as_it_is() {
+        let origin = Location::new(0.0, 0.0);
+        assert_eq!(origin.latitude, 0.0);
+        assert_eq!(origin.longitude, 0.0);
+        // A hand-written coordinate outside the usual range is not rejected
+        // either: the schedule computes whatever the Sun does there.
+        let beyond = Location::new(90.1, -180.1);
+        assert_eq!(beyond.latitude, 90.1);
+        assert_eq!(beyond.longitude, -180.1);
     }
 
     #[test]

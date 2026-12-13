@@ -74,8 +74,8 @@ target\release\daynight.exe
 
 ```toml
 [location]
-latitude = 0.0
-longitude = 0.0
+latitude = 39.9
+longitude = 116.4
 
 [wallpaper]
 day = 'C:\Files\daynight\day.png'
@@ -92,7 +92,8 @@ clear_color_prevalence = false
 
 - 路径用单引号字面量，反斜杠不需要转义。
 - `[wallpaper]` 的两项由首次运行填充成 `day.*` / `night.*`，之后想用自己的图直接改这两行即可。
-- `(0, 0)` 视为「未配置」，启动时会自动定位一次。
+- 首次运行会向 Windows 要一次定位，成功后写回这两行；超时或被拒绝就保留兜底值 `39.9` / `116.4`。
+  除此之外不对经纬度做任何校验，手改成什么就按什么算。
 - `[theme]` 三个键**默认全是 `false`**，缺这一段的老配置照常工作，行为与旧版本完全一致。
   `system` / `apps` 分别对应任务栏、开始菜单、通知中心与现代应用（设置、资源管理器…），
   两者互不影响，可以只开一个。

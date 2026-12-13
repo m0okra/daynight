@@ -24,15 +24,24 @@ pub struct Config {
 
 /// The geographic position used to compute sunrise and sunset.
 ///
-/// `(0, 0)` means "not configured yet": the shell's own position is detected
-/// during the first run, so nothing has to be invented here.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// The default is the fallback a first run starts from: Windows is asked for a
+/// position in the background and the values are replaced when it answers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LocationConfig {
-    /// Degrees north of the equator, `-90` to `90`.
+    /// Degrees north of the equator.
     pub latitude: f64,
-    /// Degrees east of the prime meridian, `-180` to `180`.
+    /// Degrees east of the prime meridian.
     pub longitude: f64,
+}
+
+impl Default for LocationConfig {
+    fn default() -> Self {
+        Self {
+            latitude: 39.9,
+            longitude: 116.4,
+        }
+    }
 }
 
 /// The wallpapers applied for each phase.
@@ -136,8 +145,8 @@ impl Config {
         text
     }
 
-    /// Returns the configured location when the coordinates are usable.
-    pub fn location(&self) -> Option<Location> {
+    /// Returns the configured location.
+    pub fn location(&self) -> Location {
         Location::new(self.location.latitude, self.location.longitude)
     }
 
@@ -195,13 +204,12 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn defaults_leave_everything_to_the_first_run() {
+    fn defaults_leave_the_wallpapers_to_the_first_run() {
         let config = Config::default();
-        // (0, 0) is the documented "not configured" placeholder, and the
+        // The coordinates are the fallback a first run starts from, and the
         // wallpapers are filled in by the provisioning step.
-        assert_eq!(config.location.latitude, 0.0);
-        assert_eq!(config.location.longitude, 0.0);
-        assert!(config.location().is_none());
+        assert_eq!(config.location.latitude, 39.9);
+        assert_eq!(config.location.longitude, 116.4);
         assert_eq!(config.wallpaper.day, PathBuf::new());
         assert_eq!(config.wallpaper.night, PathBuf::new());
         assert!(config.state.auto_switch);
@@ -272,7 +280,7 @@ mod tests {
     fn fills_in_missing_sections_from_the_defaults() {
         let parsed = Config::from_toml("[state]\nauto_switch = false\n").expect("must parse");
         assert!(!parsed.state.auto_switch);
-        assert_eq!(parsed.location.latitude, 0.0);
+        assert_eq!(parsed.location, super::LocationConfig::default());
         assert_eq!(parsed.wallpaper, super::WallpaperConfig::default());
     }
 
@@ -289,10 +297,11 @@ mod tests {
     }
 
     #[test]
-    fn reports_the_placeholder_location_as_unset() {
+    fn keeps_a_location_at_the_origin() {
         let parsed =
             Config::from_toml("[location]\nlatitude = 0.0\nlongitude = 0.0\n").expect("must parse");
-        assert!(parsed.location().is_none());
+        assert_eq!(parsed.location().latitude, 0.0);
+        assert_eq!(parsed.location().longitude, 0.0);
     }
 
     #[test]

@@ -360,7 +360,6 @@ mod tests {
             applied_path: Some(PathBuf::from(r"C:\a\偶玛记忆大厅.png")),
             next_change: Some("06:55".to_owned()),
             auto_switch: true,
-            location_usable: true,
             theme_system: false,
             theme_apps: false,
         };

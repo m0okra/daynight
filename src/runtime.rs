@@ -76,7 +76,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     ));
 
     let config_path = base.join(crate::config::FILE_NAME);
-    let (config, config_issue) = load_config(&config_path);
+    let (config, config_issue, generated) = load_config(&config_path);
     if let Some(issue) = config_issue {
         diagnostics::log(&issue);
     }
@@ -140,7 +140,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let taskbar_message = register_taskbar_created();
     TASKBAR_CREATED.store(taskbar_message, Ordering::Release);
 
-    host.startup();
+    host.startup(generated);
     refresh_tray(&mut host);
 
     run_message_loop()?;
@@ -158,7 +158,9 @@ fn executable_directory() -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other("the executable has no parent directory"))
 }
 
-fn load_config(path: &std::path::Path) -> (Config, Option<String>) {
+/// Returns the configuration, a message describing how it was obtained, and
+/// whether it was generated just now.
+fn load_config(path: &std::path::Path) -> (Config, Option<String>, bool) {
     match Config::load(path) {
         Ok(config) => {
             diagnostics::log(&format!(
@@ -169,7 +171,7 @@ fn load_config(path: &std::path::Path) -> (Config, Option<String>) {
                 config.theme.system,
                 config.theme.apps
             ));
-            (config, None)
+            (config, None, false)
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let mut config = Config::default();
@@ -183,13 +185,14 @@ fn load_config(path: &std::path::Path) -> (Config, Option<String>) {
                 Ok(()) => format!("config created at {}", path.display()),
                 Err(error) => format!("cannot create config at {}: {error}", path.display()),
             };
-            (config, Some(issue))
+            (config, Some(issue), true)
         }
         Err(error) => {
             let fallback = Config::default();
             (
                 fallback,
                 Some(format!("config unusable, using defaults: {error}")),
+                false,
             )
         }
     }
@@ -345,9 +348,13 @@ fn post_quit_message() {
 }
 
 impl Host {
-    fn startup(&mut self) {
-        if self.app.config.location().is_none() {
-            diagnostics::log("location is not configured, starting detection");
+    fn startup(&mut self, generated: bool) {
+        if generated {
+            // The configuration was written a moment ago, so its coordinates
+            // are still the fallback. Windows is asked once for a position and
+            // the values are replaced when it answers; a timeout or a refusal
+            // simply leaves the fallback in place.
+            diagnostics::log("configuration generated, starting detection");
             self.start_location(false);
         }
 
@@ -404,10 +411,7 @@ fn tick(host: &mut Host) {
 
 /// Recomputes the schedule and applies the wallpaper when the phase changed.
 fn reconcile(host: &mut Host, force: bool) {
-    let Some(location) = host.app.config.location() else {
-        host.app.next_change = None;
-        return;
-    };
+    let location = host.app.config.location();
     let zone = match SystemTimeZone::current() {
         Ok(zone) => zone,
         Err(error) => {

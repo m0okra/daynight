@@ -18,8 +18,6 @@ pub struct Presentation {
     pub next_change: Option<String>,
     /// Whether the wallpaper follows the Sun automatically.
     pub auto_switch: bool,
-    /// Whether the configured coordinates can be used.
-    pub location_usable: bool,
     /// Whether the system theme follows the phase.
     pub theme_system: bool,
     /// Whether the application theme follows the phase.
@@ -39,9 +37,7 @@ impl Presentation {
             .as_ref()
             .map(|path| crate::wallpaper::file_name(path))
             .unwrap_or_else(|| "无".to_owned());
-        let second = if !self.location_usable {
-            "经纬度未配置".to_owned()
-        } else if !self.auto_switch {
+        let second = if !self.auto_switch {
             "自动切换已关闭".to_owned()
         } else {
             match &self.next_change {
@@ -125,7 +121,6 @@ impl AppState {
                     .map_or_else(|_| "--:--".to_owned(), |local| local.format_hh_mm())
             }),
             auto_switch: self.config.state.auto_switch,
-            location_usable: self.config.location().is_some(),
             theme_system: self.config.theme.system,
             theme_apps: self.config.theme.apps,
         }
@@ -139,13 +134,9 @@ mod tests {
     use crate::schedule::Phase;
     use std::path::PathBuf;
 
-    fn state(auto_switch: bool, location_usable: bool) -> AppState {
+    fn state(auto_switch: bool) -> AppState {
         let mut config = Config::default();
         config.state.auto_switch = auto_switch;
-        if location_usable {
-            config.location.latitude = 32.0;
-            config.location.longitude = 119.0;
-        }
         // The first run provisions these; the tooltip only shows the names.
         config.wallpaper.day = PathBuf::from(r"C:\Files\daynight\day.png");
         config.wallpaper.night = PathBuf::from(r"C:\Files\daynight\night.png");
@@ -156,7 +147,7 @@ mod tests {
 
     #[test]
     fn tooltip_shows_the_night_phase_and_the_next_change() {
-        let mut app = state(true, true);
+        let mut app = state(true);
         app.applied = Some(Phase::Night);
         app.next_change = Some(1_797_202_500);
         let tooltip = app.presentation().tooltip();
@@ -168,7 +159,7 @@ mod tests {
 
     #[test]
     fn tooltip_shows_the_day_phase() {
-        let mut app = state(true, true);
+        let mut app = state(true);
         app.applied = Some(Phase::Day);
         app.next_change = Some(1_797_202_500);
         assert!(
@@ -180,7 +171,7 @@ mod tests {
 
     #[test]
     fn tooltip_reports_a_disabled_auto_switch() {
-        let mut app = state(false, true);
+        let mut app = state(false);
         app.applied = Some(Phase::Day);
         app.next_change = Some(1_797_202_500);
         assert_eq!(
@@ -190,24 +181,14 @@ mod tests {
     }
 
     #[test]
-    fn tooltip_reports_a_missing_location_before_anything_else() {
-        let mut app = state(false, false);
-        app.applied = Some(Phase::Day);
-        assert_eq!(
-            app.presentation().tooltip(),
-            "日间 · day.png\n经纬度未配置"
-        );
-    }
-
-    #[test]
     fn tooltip_reports_an_unset_wallpaper() {
-        let app = state(true, true);
+        let app = state(true);
         assert_eq!(app.presentation().tooltip(), "未设置 · 无\n无日出日落数据");
     }
 
     #[test]
     fn tooltip_stays_within_the_shell_limit() {
-        let mut app = state(true, true);
+        let mut app = state(true);
         app.applied = Some(Phase::Day);
         app.next_change = Some(1_797_202_500);
         let tooltip = app.presentation().tooltip();
@@ -216,9 +197,8 @@ mod tests {
 
     #[test]
     fn presentation_matches_the_configuration() {
-        let app = state(true, true);
+        let app = state(true);
         let presentation: Presentation = app.presentation();
-        assert!(presentation.location_usable);
         assert!(presentation.auto_switch);
         assert_eq!(presentation.applied, None);
         assert_eq!(presentation.next_change, None);
@@ -226,7 +206,7 @@ mod tests {
 
     #[test]
     fn presentation_exposes_the_theme_targets() {
-        let mut app = state(true, true);
+        let mut app = state(true);
         app.config.theme.system = true;
         let presentation = app.presentation();
         assert!(presentation.theme_system);

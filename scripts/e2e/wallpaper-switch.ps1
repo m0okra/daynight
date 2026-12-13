@@ -250,7 +250,7 @@ try {
         Assert-True ($seededText -match [regex]::Escape($seededDay)) 'the configuration points at day.<ext>'
         Assert-True ($seededText -match [regex]::Escape($seededNight)) 'the configuration points at night.<ext>'
         # The coordinates are not asserted here: the detection worker may have
-        # already replaced the (0, 0) placeholder before the process is stopped.
+        # already replaced the fallback before the process is stopped.
     }
 
     Write-Host 'running the configured executable'
