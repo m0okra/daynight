@@ -7,7 +7,9 @@
 
 <h1>daynight</h1>
 
-日出时把桌面壁纸换成一张，日落时换成另一张。常驻托盘，无窗口，无控制台。
+日出而作，日落而息。
+
+让电脑主题与你现实中的日月交替对齐。
 
 <img alt="platform" src="https://img.shields.io/badge/Windows-0078D4?style=flat-square">
 <img alt="rust" src="https://img.shields.io/badge/Rust%201.85%2B-24292f?style=flat-square&logo=rust&logoColor=white">
