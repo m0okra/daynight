@@ -49,12 +49,7 @@ pub fn wallpapers(directory: &Path) -> WallpaperConfig {
 
 /// Returns the wallpaper path of one phase: the file already next to the
 /// executable, or a copy of `source`, or the source itself when copying fails.
-fn seed(
-    directory: &Path,
-    existing: Option<PathBuf>,
-    stem: &str,
-    source: Option<&Path>,
-) -> PathBuf {
+fn seed(directory: &Path, existing: Option<PathBuf>, stem: &str, source: Option<&Path>) -> PathBuf {
     if let Some(path) = existing {
         diagnostics::log(&format!("provision: reusing {}", path.display()));
         return path;
@@ -80,12 +75,16 @@ fn current_wallpaper() -> Option<PathBuf> {
     let reported = match wallpaper::current() {
         Ok(reported) => reported,
         Err(error) => {
-            diagnostics::log(&format!("provision: cannot read the current wallpaper: {error}"));
+            diagnostics::log(&format!(
+                "provision: cannot read the current wallpaper: {error}"
+            ));
             return None;
         }
     };
     if reported.is_empty() {
-        diagnostics::log("provision: the desktop has no image wallpaper, leaving both entries empty");
+        diagnostics::log(
+            "provision: the desktop has no image wallpaper, leaving both entries empty",
+        );
         return None;
     }
     let path = PathBuf::from(&reported);
@@ -192,10 +191,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn workspace(name: &str) -> PathBuf {
-        let directory = std::env::temp_dir().join(format!(
-            "daynight-provision-{}-{name}",
-            std::process::id()
-        ));
+        let directory =
+            std::env::temp_dir().join(format!("daynight-provision-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(&directory).expect("temp directory");
         directory
@@ -225,7 +222,11 @@ mod tests {
             // The slideshow cache is the real-world case: no extension at all.
             let source = directory.join("TranscodedWallpaper");
             fs::write(&source, bytes).expect("write");
-            assert_eq!(extension(&source).expect("extension"), expected, "{expected}");
+            assert_eq!(
+                extension(&source).expect("extension"),
+                expected,
+                "{expected}"
+            );
             fs::remove_file(&source).ok();
         }
         fs::remove_dir_all(&directory).ok();
@@ -247,7 +248,10 @@ mod tests {
         fs::write(&source, [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]).expect("write");
         let target = copy(&directory, "day", &source).expect("copy");
         assert_eq!(target, directory.join("day.png"));
-        assert_eq!(fs::read(&target).expect("read"), fs::read(&source).expect("read"));
+        assert_eq!(
+            fs::read(&target).expect("read"),
+            fs::read(&source).expect("read")
+        );
         fs::remove_dir_all(&directory).ok();
     }
 

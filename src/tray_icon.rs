@@ -202,12 +202,22 @@ impl TrayIcon {
         menu.append(MF_STRING, MENU_APPLY_NIGHT, "设为夜间壁纸")?;
         menu.separator()?;
         menu.append(
-            MF_STRING | if presentation.theme_system { MF_CHECKED } else { MF_UNCHECKED },
+            MF_STRING
+                | if presentation.theme_system {
+                    MF_CHECKED
+                } else {
+                    MF_UNCHECKED
+                },
             MENU_TOGGLE_THEME_SYSTEM,
             "切换系统主题",
         )?;
         menu.append(
-            MF_STRING | if presentation.theme_apps { MF_CHECKED } else { MF_UNCHECKED },
+            MF_STRING
+                | if presentation.theme_apps {
+                    MF_CHECKED
+                } else {
+                    MF_UNCHECKED
+                },
             MENU_TOGGLE_THEME_APPS,
             "切换应用主题",
         )?;

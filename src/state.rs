@@ -162,11 +162,7 @@ mod tests {
         let mut app = state(true);
         app.applied = Some(Phase::Day);
         app.next_change = Some(1_797_202_500);
-        assert!(
-            app.presentation()
-                .tooltip()
-                .starts_with("日间 · day.png\n")
-        );
+        assert!(app.presentation().tooltip().starts_with("日间 · day.png\n"));
     }
 
     #[test]

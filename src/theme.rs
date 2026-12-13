@@ -225,8 +225,8 @@ fn broadcast(message: u32, lparam: LPARAM) {
 #[cfg(test)]
 mod tests {
     use super::{
-        ACCENT_VALUE, APPS_VALUE, SYSTEM_VALUE, Target, Targets, Theme, clears_accent, decode_theme,
-        needs_write,
+        ACCENT_VALUE, APPS_VALUE, SYSTEM_VALUE, Target, Targets, Theme, clears_accent,
+        decode_theme, needs_write,
     };
     use crate::schedule::Phase;
 
