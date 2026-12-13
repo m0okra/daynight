@@ -142,11 +142,14 @@ mod tests {
     fn state(auto_switch: bool, location_usable: bool) -> AppState {
         let mut config = Config::default();
         config.state.auto_switch = auto_switch;
-        if !location_usable {
-            config.location.latitude = 0.0;
-            config.location.longitude = 0.0;
+        if location_usable {
+            config.location.latitude = 32.0;
+            config.location.longitude = 119.0;
         }
-        let base = PathBuf::from(r"C:\daynight");
+        // The first run provisions these; the tooltip only shows the names.
+        config.wallpaper.day = PathBuf::from(r"C:\Files\daynight\day.png");
+        config.wallpaper.night = PathBuf::from(r"C:\Files\daynight\night.png");
+        let base = PathBuf::from(r"C:\Files\daynight");
         let config_path = base.join("config.toml");
         AppState::new(config, config_path)
     }
@@ -158,7 +161,7 @@ mod tests {
         app.next_change = Some(1_797_202_500);
         let tooltip = app.presentation().tooltip();
         let mut lines = tooltip.lines();
-        assert_eq!(lines.next(), Some("夜间 · 偶玛记忆大厅.png"));
+        assert_eq!(lines.next(), Some("夜间 · night.png"));
         assert!(lines.next().unwrap().starts_with("下次切换 "));
         assert_eq!(lines.next(), None);
     }
@@ -171,7 +174,7 @@ mod tests {
         assert!(
             app.presentation()
                 .tooltip()
-                .starts_with("日间 · 玛丽记忆大厅.png\n")
+                .starts_with("日间 · day.png\n")
         );
     }
 
@@ -182,7 +185,7 @@ mod tests {
         app.next_change = Some(1_797_202_500);
         assert_eq!(
             app.presentation().tooltip(),
-            "日间 · 玛丽记忆大厅.png\n自动切换已关闭"
+            "日间 · day.png\n自动切换已关闭"
         );
     }
 
@@ -192,7 +195,7 @@ mod tests {
         app.applied = Some(Phase::Day);
         assert_eq!(
             app.presentation().tooltip(),
-            "日间 · 玛丽记忆大厅.png\n经纬度未配置"
+            "日间 · day.png\n经纬度未配置"
         );
     }
 

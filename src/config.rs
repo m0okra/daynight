@@ -12,11 +12,6 @@ use crate::theme::Targets;
 /// The file name of the configuration, stored next to the executable.
 pub const FILE_NAME: &str = "config.toml";
 
-/// The default daytime wallpaper.
-const DEFAULT_DAY: &str = r"C:\Users\m0okra\Pictures\桌面\玛丽记忆大厅.png";
-/// The default night-time wallpaper.
-const DEFAULT_NIGHT: &str = r"C:\Users\m0okra\Pictures\桌面\偶玛记忆大厅.png";
-
 /// The parsed configuration file.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -28,7 +23,10 @@ pub struct Config {
 }
 
 /// The geographic position used to compute sunrise and sunset.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+///
+/// `(0, 0)` means "not configured yet": the shell's own position is detected
+/// during the first run, so nothing has to be invented here.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct LocationConfig {
     /// Degrees north of the equator, `-90` to `90`.
@@ -38,7 +36,10 @@ pub struct LocationConfig {
 }
 
 /// The wallpapers applied for each phase.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+///
+/// Both entries are empty until something fills them: the first run copies the
+/// current desktop wallpaper next to the executable (see `crate::provision`).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct WallpaperConfig {
     /// Applied between sunrise and sunset.
@@ -73,24 +74,6 @@ impl ThemeConfig {
         Targets {
             system: self.system,
             apps: self.apps,
-        }
-    }
-}
-
-impl Default for LocationConfig {
-    fn default() -> Self {
-        Self {
-            latitude: 32.0,
-            longitude: 119.0,
-        }
-    }
-}
-
-impl Default for WallpaperConfig {
-    fn default() -> Self {
-        Self {
-            day: PathBuf::from(DEFAULT_DAY),
-            night: PathBuf::from(DEFAULT_NIGHT),
         }
     }
 }
@@ -212,18 +195,15 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn defaults_match_the_documented_values() {
+    fn defaults_leave_everything_to_the_first_run() {
         let config = Config::default();
-        assert_eq!(config.location.latitude, 32.0);
-        assert_eq!(config.location.longitude, 119.0);
-        assert_eq!(
-            config.wallpaper.day,
-            PathBuf::from(r"C:\Users\m0okra\Pictures\桌面\玛丽记忆大厅.png")
-        );
-        assert_eq!(
-            config.wallpaper.night,
-            PathBuf::from(r"C:\Users\m0okra\Pictures\桌面\偶玛记忆大厅.png")
-        );
+        // (0, 0) is the documented "not configured" placeholder, and the
+        // wallpapers are filled in by the provisioning step.
+        assert_eq!(config.location.latitude, 0.0);
+        assert_eq!(config.location.longitude, 0.0);
+        assert!(config.location().is_none());
+        assert_eq!(config.wallpaper.day, PathBuf::new());
+        assert_eq!(config.wallpaper.night, PathBuf::new());
         assert!(config.state.auto_switch);
         assert_eq!(config.theme, super::ThemeConfig::default());
     }
@@ -271,10 +251,13 @@ mod tests {
 
     #[test]
     fn writes_windows_paths_without_escaping_separators() {
-        let text = Config::default().to_toml();
-        assert!(text.contains(r"day = 'C:\Users\m0okra\Pictures\桌面\玛丽记忆大厅.png'"));
-        assert!(text.contains(r"night = 'C:\Users\m0okra\Pictures\桌面\偶玛记忆大厅.png'"));
-        assert!(!text.contains(r"\\Users"));
+        let mut config = Config::default();
+        config.wallpaper.day = PathBuf::from(r"C:\Files\daynight\day.png");
+        config.wallpaper.night = PathBuf::from(r"C:\Files\daynight\night.jpg");
+        let text = config.to_toml();
+        assert!(text.contains(r"day = 'C:\Files\daynight\day.png'"));
+        assert!(text.contains(r"night = 'C:\Files\daynight\night.jpg'"));
+        assert!(!text.contains(r"\\Files"));
     }
 
     #[test]
@@ -289,7 +272,7 @@ mod tests {
     fn fills_in_missing_sections_from_the_defaults() {
         let parsed = Config::from_toml("[state]\nauto_switch = false\n").expect("must parse");
         assert!(!parsed.state.auto_switch);
-        assert_eq!(parsed.location.latitude, 32.0);
+        assert_eq!(parsed.location.latitude, 0.0);
         assert_eq!(parsed.wallpaper, super::WallpaperConfig::default());
     }
 
@@ -314,7 +297,10 @@ mod tests {
 
     #[test]
     fn formats_whole_degrees_with_one_decimal() {
-        let text = Config::default().to_toml();
+        let mut config = Config::default();
+        config.location.latitude = 32.0;
+        config.location.longitude = 119.0;
+        let text = config.to_toml();
         assert!(text.contains("latitude = 32.0"));
         assert!(text.contains("longitude = 119.0"));
     }

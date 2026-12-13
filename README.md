@@ -13,7 +13,7 @@
 
 <img alt="platform" src="https://img.shields.io/badge/Windows-0078D4?style=flat-square">
 <img alt="rust" src="https://img.shields.io/badge/Rust%201.85%2B-24292f?style=flat-square&logo=rust&logoColor=white">
-<img alt="tests" src="https://img.shields.io/badge/79%20tests-24292f?style=flat-square">
+<img alt="tests" src="https://img.shields.io/badge/88%20tests-24292f?style=flat-square">
 <img alt="license" src="https://img.shields.io/badge/MIT-24292f?style=flat-square">
 
 </div>
@@ -33,7 +33,7 @@
 ```
 托盘图标 = 当前相位（太阳 / 月亮）
 悬停气泡:
-    夜间 · 偶玛记忆大厅.png
+    夜间 · night.png
     下次切换 06:55
 ```
 
@@ -57,6 +57,11 @@ target\release\daynight.exe
 产物静态链接 CRT，单文件分发，可以任意放置。
 
 配置和日志都放在 **exe 所在目录**，首次运行自动生成 `config.toml`。
+首次运行还会把**当前桌面壁纸**复制成 `day.<扩展名>` 与 `night.<扩展名>` 放在同一个目录，
+并写进配置的 `[wallpaper]` 两项——所以开箱就是一个能用的配置，你只需要把其中一张换成
+自己想要的图。扩展名沿用原图；源文件是「幻灯片」缓存那种没有扩展名的 
+`TranscodedWallpaper` 时，按文件头判定格式（PNG / JPEG / BMP / GIF / TIFF / WebP）。
+已经存在 `day.*` / `night.*` 就直接复用，不覆盖；桌面是纯色背景（没有图片文件）时两项留空。
 注意不是进程的工作目录：通过 `Run` 键自启时，子进程继承 `explorer.exe` 的工作目录
 （实测为 `C:\WINDOWS\system32`），所以用 exe 自身目录才是「配置跟着程序走」。
 
@@ -69,12 +74,12 @@ target\release\daynight.exe
 
 ```toml
 [location]
-latitude = 32.0
-longitude = 119.0
+latitude = 0.0
+longitude = 0.0
 
 [wallpaper]
-day = 'C:\Users\m0okra\Pictures\桌面\玛丽记忆大厅.png'
-night = 'C:\Users\m0okra\Pictures\桌面\偶玛记忆大厅.png'
+day = 'C:\Files\daynight\day.png'
+night = 'C:\Files\daynight\night.png'
 
 [state]
 auto_switch = true
@@ -86,6 +91,7 @@ clear_color_prevalence = false
 ```
 
 - 路径用单引号字面量，反斜杠不需要转义。
+- `[wallpaper]` 的两项由首次运行填充成 `day.*` / `night.*`，之后想用自己的图直接改这两行即可。
 - `(0, 0)` 视为「未配置」，启动时会自动定位一次。
 - `[theme]` 三个键**默认全是 `false`**，缺这一段的老配置照常工作，行为与旧版本完全一致。
   `system` / `apps` 分别对应任务栏、开始菜单、通知中心与现代应用（设置、资源管理器…），
@@ -175,7 +181,7 @@ clear_color_prevalence = false
 ## 测试
 
 ```powershell
-cargo test                                    # 79 个单元测试
+cargo test                                    # 88 个单元测试
 cargo clippy --all-targets
 pwsh -File scripts/e2e/wallpaper-switch.ps1   # 端到端
 pwsh -File scripts/e2e/theme-switch.ps1       # 端到端（会短暂改动真实主题）

@@ -13,6 +13,7 @@ mod diagnostics;
 mod lifecycle;
 mod location;
 mod phase_icon;
+mod provision;
 mod registry;
 mod runtime;
 mod schedule;

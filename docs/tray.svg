@@ -4,7 +4,7 @@
 
   <!-- tooltip -->
   <rect x="208" y="24" width="300" height="100" rx="10" fill="#0D1117" stroke="#30363D" stroke-width="1.5"/>
-  <text x="230" y="66" font-size="18" fill="#E6EDF3">夜间 · 偶玛记忆大厅.png</text>
+  <text x="230" y="66" font-size="18" fill="#E6EDF3">夜间 · night.png</text>
   <text x="230" y="96" font-size="16" fill="#9DA7B3">下次切换 06:55</text>
 
   <!-- taskbar -->

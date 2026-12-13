@@ -23,6 +23,7 @@ use crate::config::Config;
 use crate::diagnostics;
 use crate::lifecycle::SingleInstance;
 use crate::location::{self, LocationError};
+use crate::provision;
 use crate::schedule::{self, Phase};
 use crate::state::{AppState, Presentation};
 use crate::theme::{self, Target, Theme};
@@ -171,7 +172,13 @@ fn load_config(path: &std::path::Path) -> (Config, Option<String>) {
             (config, None)
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let config = Config::default();
+            let mut config = Config::default();
+            // Nothing is configured yet, so seed both entries from the image
+            // the desktop is showing before the file is written: the paths the
+            // configuration starts with are real ones.
+            if let Some(directory) = path.parent() {
+                config.wallpaper = provision::wallpapers(directory);
+            }
             let issue = match config.save(path) {
                 Ok(()) => format!("config created at {}", path.display()),
                 Err(error) => format!("cannot create config at {}: {error}", path.display()),
@@ -440,6 +447,9 @@ fn reconcile(host: &mut Host, force: bool) {
 
 fn apply_phase(host: &mut Host, phase: Phase) -> Result<(), String> {
     let path = host.app.wallpaper_for(phase);
+    if path.as_os_str().is_empty() {
+        return Err(format!("no {phase:?} wallpaper configured"));
+    }
     if !path.exists() {
         return Err(format!("wallpaper missing: {}", path.display()));
     }

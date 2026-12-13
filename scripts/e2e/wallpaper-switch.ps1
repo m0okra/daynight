@@ -4,9 +4,11 @@
     End-to-end check of the daynight wallpaper switch.
 
 .DESCRIPTION
-    Runs the real executable in a scratch directory and verifies that it applies
-    the wallpaper that matches the current phase, that the second launch exits
-    instead of starting a duplicate, and that it shuts down cleanly.
+    Runs the real executable in a scratch directory and verifies that a first
+    run without a configuration copies the current wallpaper next to the
+    executable, that it applies the wallpaper that matches the current phase,
+    that the second launch exits instead of starting a duplicate, and that it
+    shuts down cleanly.
 
     The desktop wallpaper is changed while the test runs and is always restored
     in a finally block. No synthetic input is sent, so the test never touches
@@ -205,6 +207,7 @@ $dayImage = Join-Path $scratch 'day.png'
 $nightImage = Join-Path $scratch 'night.png'
 $first = $null
 $second = $null
+$seed = $null
 
 try {
     # Two solid-colour images that belong to this test only, so a passing run
@@ -221,6 +224,36 @@ try {
 
     $binary = Join-Path $scratch 'daynight.exe'
     Copy-Item $Executable $binary
+
+    # A run without a configuration seeds both entries from the image the shell
+    # is showing, so this has to happen before the intended pair is written.
+    Write-Host 'checking the first-run provisioning'
+    $fresh = Join-Path $scratch 'first-run'
+    New-Item -ItemType Directory -Path $fresh | Out-Null
+    $freshBinary = Join-Path $fresh 'daynight.exe'
+    Copy-Item $Executable $freshBinary
+    [Wallpaper]::Set($nightImage)
+    $seed = Start-Process -FilePath $freshBinary -WorkingDirectory $fresh -PassThru
+    Start-Sleep -Seconds 3
+    & taskkill /PID $seed.Id | Out-Null
+    $null = $seed.WaitForExit(5000)
+
+    $seededDay = Join-Path $fresh 'day.png'
+    $seededNight = Join-Path $fresh 'night.png'
+    Assert-True (Test-Path $seededDay) 'the current wallpaper is copied next to the executable as day.<ext>'
+    Assert-True (Test-Path $seededNight) 'the current wallpaper is copied next to the executable as night.<ext>'
+    Assert-True ((Get-FileHash $seededDay).Hash -eq (Get-FileHash $nightImage).Hash) 'the copy is the image that was showing'
+    $seeded = Join-Path $fresh 'config.toml'
+    Assert-True (Test-Path $seeded) 'the first run writes a configuration of its own'
+    if (Test-Path $seeded) {
+        $seededText = Get-Content -LiteralPath $seeded -Raw
+        Assert-True ($seededText -match [regex]::Escape($seededDay)) 'the configuration points at day.<ext>'
+        Assert-True ($seededText -match [regex]::Escape($seededNight)) 'the configuration points at night.<ext>'
+        # The coordinates are not asserted here: the detection worker may have
+        # already replaced the (0, 0) placeholder before the process is stopped.
+    }
+
+    Write-Host 'running the configured executable'
 
     $config = @"
 [location]
@@ -277,7 +310,7 @@ auto_switch = true
         Assert-True ([bool]((Get-Content -LiteralPath $log) -match 'exit normally')) 'the log records a clean exit'
     }
 } finally {
-    foreach ($process in @($first, $second)) {
+    foreach ($process in @($first, $second, $seed)) {
         if ($null -ne $process) {
             try { if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force } } catch { }
         }
