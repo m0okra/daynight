@@ -1,6 +1,6 @@
 [package]
 name = "daynight"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Windows tray utility that switches the desktop wallpaper at sunrise and sunset"
 license = "MIT"

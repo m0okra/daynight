@@ -61,9 +61,11 @@ fn version_header() -> String {
     let major = component();
     let minor = component();
     let patch = component();
+    // Both the numeric block and the strings use the four-part form, so what
+    // Explorer and PowerShell report cannot drift apart.
     format!(
         "#define DAYNIGHT_VERSION_NUMERIC {major},{minor},{patch},0\n\
-         #define DAYNIGHT_VERSION_STRING \"{version}\\0\"\n"
+         #define DAYNIGHT_VERSION_STRING \"{major}.{minor}.{patch}.0\\0\"\n"
     )
 }
 
