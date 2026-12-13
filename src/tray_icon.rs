@@ -1,5 +1,6 @@
 //! The notification-area icon, its tooltip and its context menu.
 
+use std::cell::Cell;
 use std::io;
 use std::mem;
 use std::ptr;
@@ -61,6 +62,35 @@ pub enum MenuCommand {
     RefreshLocation,
     /// Quit the application.
     Exit,
+}
+
+thread_local! {
+    /// How many modal loops owned by this module are running on this thread.
+    static MODAL_DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Returns whether a modal loop is running on this thread.
+///
+/// The context menu and the error boxes dispatch messages while their caller
+/// still holds the host, so the window procedure must leave it alone.
+pub fn modal() -> bool {
+    MODAL_DEPTH.with(|depth| depth.get() > 0)
+}
+
+/// Marks the thread as running a modal loop for as long as the guard lives.
+struct Modal;
+
+impl Modal {
+    fn enter() -> Self {
+        MODAL_DEPTH.with(|depth| depth.set(depth.get() + 1));
+        Self
+    }
+}
+
+impl Drop for Modal {
+    fn drop(&mut self) {
+        MODAL_DEPTH.with(|depth| depth.set(depth.get().saturating_sub(1)));
+    }
 }
 
 /// The icon registered with the shell.
@@ -200,20 +230,25 @@ impl TrayIcon {
         if unsafe { GetCursorPos(&mut point) } == 0 {
             return Err(io::Error::last_os_error());
         }
-        // SAFETY: the menu and the owner window stay valid for this
-        // synchronous call, which returns the identifier because of
-        // `TPM_RETURNCMD`.
-        let chosen = unsafe {
-            TrackPopupMenu(
-                menu.handle,
-                TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
-                point.x,
-                point.y,
-                0,
-                self.window,
-                ptr::null(),
-            )
-        } as usize;
+        // The guard tells the window procedure that this modal loop dispatches
+        // messages while the caller still holds the host.
+        let chosen = {
+            let _modal = Modal::enter();
+            // SAFETY: the menu and the owner window stay valid for this
+            // synchronous call, which returns the identifier because of
+            // `TPM_RETURNCMD`.
+            (unsafe {
+                TrackPopupMenu(
+                    menu.handle,
+                    TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY,
+                    point.x,
+                    point.y,
+                    0,
+                    self.window,
+                    ptr::null(),
+                )
+            }) as usize
+        };
         drop(menu);
         // SAFETY: posting WM_NULL finishes the menu dismissal that
         // `SetForegroundWindow` relies on.
@@ -277,6 +312,7 @@ pub fn application_icon() -> HICON {
 pub fn show_error(message: &str) {
     let message = wide::encode(message);
     let title = wide::encode("Day Night Wallpaper");
+    let _modal = Modal::enter();
     // SAFETY: both strings are null-terminated and no owner window is needed.
     unsafe {
         MessageBoxW(

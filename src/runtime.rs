@@ -1,5 +1,6 @@
 //! The tray application: window, message loop and scheduling.
 
+use std::cell::Cell;
 use std::io;
 use std::path::PathBuf;
 use std::ptr;
@@ -12,7 +13,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GWLP_USERDATA,
     GetMessageW, GetWindowLongPtrW, KillTimer, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMRESUMESUSPEND,
     PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW, SetTimer,
-    SetWindowLongPtrW, TranslateMessage, WM_APP, WM_DESTROY, WM_DISPLAYCHANGE,
+    SetWindowLongPtrW, TranslateMessage, WM_APP, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE,
     WM_DWMCOLORIZATIONCOLORCHANGED, WM_NCCREATE, WM_POWERBROADCAST, WM_SETTINGCHANGE,
     WM_THEMECHANGED, WM_TIMECHANGE, WM_TIMER, WNDCLASSW,
 };
@@ -143,7 +144,14 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     host.startup(generated);
     refresh_tray(&mut host);
 
-    run_message_loop()?;
+    if let Err(error) = run_message_loop() {
+        // The host is freed as this function unwinds, so the window has to go
+        // first: its `GWLP_USERDATA` would otherwise point at freed memory
+        // while `main` shows the error box.
+        // SAFETY: the window is owned by this thread and still alive.
+        unsafe { DestroyWindow(host.window) };
+        return Err(error.into());
+    }
     drop(host);
     drop(instance);
     diagnostics::log("exit normally");
@@ -215,6 +223,11 @@ fn infer_applied_from_shell(app: &AppState) -> Option<Phase> {
 /// Registered by the shell when it restarts, so the icon can be re-added.
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
+thread_local! {
+    /// A positioning result that arrived while a modal loop was running.
+    static PARKED_LOCATION: Cell<Option<LPARAM>> = const { Cell::new(None) };
+}
+
 fn register_taskbar_created() -> u32 {
     let name = wide::encode("TaskbarCreated");
     // SAFETY: the message name is null-terminated and system-wide.
@@ -267,19 +280,24 @@ unsafe extern "system" fn window_proc(
         return unsafe { DefWindowProcW(window, message, wparam, lparam) };
     }
 
+    // The context menu and the error boxes run modal loops that dispatch
+    // messages while their caller still holds `&mut Host`, so nothing may touch
+    // the host while one is running. Dropping a timer tick, a clock change or a
+    // resume costs nothing: the timer stays armed, so the next tick reconciles
+    // and re-registers the tray icon. The positioning result is the one message
+    // that cannot be dropped, so it is parked until the loop is over.
+    if tray_icon::modal() {
+        if message == LOCATION_READY {
+            PARKED_LOCATION.with(|parked| parked.set(Some(lparam)));
+        }
+        // SAFETY: unhandled messages are forwarded with their parameters.
+        return unsafe { DefWindowProcW(window, message, wparam, lparam) };
+    }
+
     // SAFETY: the value was stored by WM_NCCREATE above and lives as long as
     // the window.
     let host = unsafe { GetWindowLongPtrW(window, GWLP_USERDATA) } as *mut Host;
-
-    if message != 0 && message == TASKBAR_CREATED.load(Ordering::Acquire) {
-        // SAFETY: the pointer was stored by WM_NCCREATE and the window is
-        // still alive, so the host allocation is valid.
-        if let Some(host) = unsafe { host.as_mut() } {
-            diagnostics::log("taskbar recreated");
-            refresh_tray(host);
-        }
-        return 0;
-    }
+    let parked = PARKED_LOCATION.with(Cell::take);
 
     // SAFETY: the pointer was stored by WM_NCCREATE and the window is still
     // alive, so the host allocation is valid.
@@ -288,6 +306,21 @@ unsafe extern "system" fn window_proc(
         // procedure with their original parameters.
         return unsafe { DefWindowProcW(window, message, wparam, lparam) };
     };
+
+    if let Some(parked) = parked {
+        // SAFETY: the worker allocated this box and the modal branch above
+        // parked the pointer instead of reclaiming it, so this is the one place
+        // it is freed.
+        let result =
+            unsafe { *Box::from_raw(parked as *mut Result<location::Location, LocationError>) };
+        finish_location(host, result);
+    }
+
+    if message != 0 && message == TASKBAR_CREATED.load(Ordering::Acquire) {
+        diagnostics::log("taskbar recreated");
+        refresh_tray(host);
+        return 0;
+    }
 
     match message {
         tray_icon::CALLBACK_MESSAGE => {
@@ -588,8 +621,11 @@ fn handle_menu(host: &mut Host) {
         }
         Ok(Some(MenuCommand::RefreshLocation)) => host.start_location(true),
         Ok(Some(MenuCommand::Exit)) => {
+            // Posting instead of destroying keeps `WM_DESTROY` out of this
+            // call: `DestroyWindow` would dispatch it synchronously while this
+            // function still holds `&mut Host`.
             // SAFETY: the window is owned by this thread and still alive.
-            unsafe { DestroyWindow(host.window) };
+            unsafe { PostMessageW(host.window, WM_CLOSE, 0, 0) };
         }
         Ok(None) => {}
         Err(error) => tray_icon::show_error(&format!("无法显示菜单：{error}")),
