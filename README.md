@@ -13,7 +13,7 @@
 
 <img alt="platform" src="https://img.shields.io/badge/Windows-0078D4?style=flat-square">
 <img alt="rust" src="https://img.shields.io/badge/Rust%201.85%2B-24292f?style=flat-square&logo=rust&logoColor=white">
-<img alt="tests" src="https://img.shields.io/badge/88%20tests-24292f?style=flat-square">
+<img alt="tests" src="https://img.shields.io/badge/87%20tests-24292f?style=flat-square">
 <img alt="license" src="https://img.shields.io/badge/MIT-24292f?style=flat-square">
 
 </div>
@@ -182,7 +182,7 @@ clear_color_prevalence = false
 ## 测试
 
 ```powershell
-cargo test                                    # 88 个单元测试
+cargo test                                    # 87 个单元测试
 cargo clippy --all-targets
 pwsh -File scripts/e2e/wallpaper-switch.ps1   # 端到端
 pwsh -File scripts/e2e/theme-switch.ps1       # 端到端（会短暂改动真实主题）
