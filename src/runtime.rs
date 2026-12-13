@@ -348,6 +348,17 @@ impl Host {
         // switching is enabled, so the desktop matches the current phase even
         // after the user changed it by hand while the app was not running.
         reconcile(self, self.app.config.state.auto_switch);
+
+        // Nothing above arms the timer when the coordinates are already known,
+        // so a plain start would never wake up again and every transition after
+        // it would be missed until a menu click, a clock change or a resume.
+        reschedule(self);
+        diagnostics::log(&format!(
+            "schedule armed, next change at {}",
+            self.app
+                .next_change
+                .map_or_else(|| "--:--".to_owned(), local_label)
+        ));
     }
 
     fn start_location(&mut self, report_error: bool) {
@@ -507,15 +518,7 @@ fn refresh_tray(host: &mut Host) {
 /// Arms the timer so it fires close to the next transition, clamped so it
 /// always fires again within ten minutes.
 fn reschedule(host: &mut Host) {
-    let now = now_unix_seconds();
-    let interval = match host.app.next_change {
-        Some(at) => {
-            let seconds = at.saturating_sub(now);
-            let milliseconds = seconds.saturating_mul(1000).min(i64::from(u32::MAX)) as u32;
-            milliseconds.clamp(MIN_INTERVAL_MS, MAX_INTERVAL_MS)
-        }
-        None => MAX_INTERVAL_MS,
-    };
+    let interval = interval_for(host.app.next_change, now_unix_seconds());
     // SAFETY: the timer belongs to this window and the callback is delivered
     // to the message loop of this thread.
     let armed = unsafe { SetTimer(host.window, TIMER_SCHEDULE, interval, None) };
@@ -525,6 +528,18 @@ fn reschedule(host: &mut Host) {
             io::Error::last_os_error()
         ));
     }
+}
+
+/// Returns the timer interval that wakes the loop for the next transition.
+fn interval_for(next_change: Option<i64>, now: i64) -> u32 {
+    let Some(at) = next_change else {
+        return MAX_INTERVAL_MS;
+    };
+    // A transition that is already past must wake the loop rather than sleep,
+    // and `saturating_sub` would otherwise wrap into a negative interval.
+    let seconds = at.saturating_sub(now).max(0);
+    let milliseconds = seconds.saturating_mul(1000).min(i64::from(u32::MAX)) as u32;
+    milliseconds.clamp(MIN_INTERVAL_MS, MAX_INTERVAL_MS)
 }
 
 fn handle_menu(host: &mut Host) {
@@ -627,7 +642,6 @@ fn finish_location(host: &mut Host, result: Result<location::Location, LocationE
 }
 
 /// Formats a local time for a log line.
-#[cfg(test)]
 fn local_label(at: i64) -> String {
     use crate::clock::TimeZoneRules;
     use crate::date::DateTime;
@@ -638,12 +652,22 @@ fn local_label(at: i64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::local_label;
+    use super::{MAX_INTERVAL_MS, MIN_INTERVAL_MS, interval_for, local_label};
 
     #[test]
     fn formats_a_transition_time_in_local_time() {
         let label = local_label(1_797_202_500);
         assert_eq!(label.len(), 5, "{label}");
         assert!(label.contains(':'), "{label}");
+    }
+
+    #[test]
+    fn wakes_up_at_the_transition_without_oversleeping() {
+        assert_eq!(interval_for(Some(1_000), 1_000), MIN_INTERVAL_MS);
+        assert_eq!(interval_for(Some(1_060), 1_000), 60_000);
+        assert_eq!(interval_for(Some(9_999), 1_000), MAX_INTERVAL_MS);
+        // A transition that already passed or a missing one must not spin.
+        assert_eq!(interval_for(Some(900), 1_000), MIN_INTERVAL_MS);
+        assert_eq!(interval_for(None, 1_000), MAX_INTERVAL_MS);
     }
 }
